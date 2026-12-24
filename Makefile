@@ -12,7 +12,7 @@ export NANO_JOBS=$(JOBS)
 # evaluated once at parse time (:=), i.e. before any experiment can create the cache
 RAW_PREEXISTING := $(shell test -d results/raw/e2 && echo 1 || echo 0)
 
-.PHONY: help install data test test-fast lint loc parity e1 e2 e2-pilot e3 e4 e5 e6 failures experiments \
+.PHONY: help install data test test-fast lint loc parity e1 e2 e2-pilot e3 e4 e5 e6 e7 failures experiments \
         collect figures report page repro repro-quick machine clean
 
 help:  ## list targets
@@ -60,7 +60,10 @@ e6:  ## E6 finite-difference error vs step size h
 failures:  ## failure gallery
 	$(PY) -m experiments.failures
 
-experiments: parity e2 e3 e4 e5 e6 failures  ## every experiment
+e7:  ## E7 confirmatory test of X1 (pre-registered: docs/PREREGISTRATION_E7.md; extension beyond the PRD)
+	$(PY) -m experiments.x1_confirm
+
+experiments: parity e2 e3 e4 e5 e6 e7 failures  ## every experiment
 
 collect:  ## merge results/*.json into report/results.json and evaluate A1-A10
 	$(PY) -m experiments.collect

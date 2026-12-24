@@ -1,0 +1,17 @@
+{
+  "dataset": "fashion",
+  "depths": [3, 6, 12, 24, 48],
+  "acts": ["sigmoid", "tanh", "relu"],
+  "inits": ["small", "xavier", "he"],
+  "widths": [32, 96],
+  "n_train": 5000,
+  "batch": 128,
+  "momentum": 0.9,
+  "lr_grid": [0.003, 0.01, 0.03],
+  "steps": 1500,
+  "seeds": [20, 21],
+  "r_batches": 4,
+  "predictor_batch_seed": 7,
+  "log_every": 25,
+  "tau_x1_from_e2": 3.295643050500689
+}

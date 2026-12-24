@@ -124,7 +124,7 @@ def main():
         "notes": ["Peak memory is Nano's peak traced NumPy allocation during one step (tracemalloc); PyTorch's "
                   "allocator is not visible to tracemalloc, so no PyTorch peak is claimed.",
                   "FLOPs are analytic (backward counted as 2x forward)."],
-    }, common.ROOT / "results")
+    }, common.OUT)
 
 
 if __name__ == "__main__":

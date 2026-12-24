@@ -11,15 +11,17 @@ for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ.setdefault(_v, "1")
 
 import json  # noqa: E402
-import time  # noqa: E402
 from pathlib import Path  # noqa: E402
 
 import numpy as np  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-FIGURES = ROOT / "report" / "figures"
 RAW = ROOT / "results" / "raw"
 QUICK = os.environ.get("NANO_QUICK", "0") == "1"
+# Quick runs write to their own tree, so a smoke test can never overwrite a published result
+OUT = RAW / "quick" if QUICK else ROOT / "results"
+REPORT = OUT / "report" if QUICK else ROOT / "report"
+FIGURES = REPORT / "figures"
 JOBS = int(os.environ.get("NANO_JOBS", os.cpu_count() or 1))
 SEEDS = json.loads((Path(__file__).with_name("seeds.json")).read_text())
 
@@ -57,12 +59,3 @@ def save(fig, name: str) -> str:
 
     pyplot.close(fig)
     return f"figures/{name}"
-
-
-class Timer:
-    def __enter__(self):
-        self.t0 = time.perf_counter()
-        return self
-
-    def __exit__(self, *exc):
-        self.s = time.perf_counter() - self.t0

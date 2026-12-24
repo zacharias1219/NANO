@@ -73,7 +73,7 @@ def main():
             "max_err_at_default_h": evalkit.metric(max(at_default), n=len(at_default), method=f"h = {H_DEFAULT:g}"),
         },
         "tables": {"curves": table}, "figures": [fig], "runtime_s": time.perf_counter() - t0,
-    }, common.ROOT / "results")
+    }, common.OUT)
 
 
 def figure(table) -> str:

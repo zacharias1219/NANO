@@ -6,7 +6,16 @@ import numpy as np
 import pytest
 from scipy import stats as sps
 
-from evalkit import auc, bootstrap_ci, metric, paired_permutation_test, spearman, validate, wilson_interval
+from evalkit import (
+    auc,
+    bootstrap_ci,
+    bootstrap_stat,
+    metric,
+    paired_permutation_test,
+    spearman,
+    validate,
+    wilson_interval,
+)
 from evalkit.results import _clean, env_info
 
 
@@ -51,3 +60,21 @@ def test_schema_validates_a_sample():
     doc["acceptance"]["B1"] = {}
     with pytest.raises(jsonschema.ValidationError):
         validate(doc)
+
+
+def test_cluster_bootstrap_does_not_reward_duplicated_observations():
+    """Copying every observation 10 times adds no information: only the clustered CI knows that."""
+    x = np.random.default_rng(3).normal(size=20)
+    width = lambda d: d["ci"][1] - d["ci"][0]
+    honest = bootstrap_stat(np.mean, x, n_boot=2000)
+    dup, ids = np.repeat(x, 10), np.repeat(np.arange(20), 10)
+    naive = bootstrap_stat(np.mean, dup, n_boot=2000)
+    clustered = bootstrap_stat(np.mean, dup, n_boot=2000, clusters=ids)
+    assert width(naive) < 0.5 * width(honest)
+    assert width(clustered) == pytest.approx(width(honest), rel=0.1)
+    assert clustered["n_clusters"] == 20 and clustered["n"] == 200
+
+
+def test_clusters_and_strata_are_mutually_exclusive():
+    with pytest.raises(ValueError):
+        bootstrap_stat(np.mean, [1.0, 2.0], strata=[0, 1], clusters=[0, 1], n_boot=10)

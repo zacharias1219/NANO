@@ -151,7 +151,7 @@ def main():
         "runtime_s": time.perf_counter() - t0,
         "notes": ["Error metric: max|a-b| / max(max|a|, max|b|) per tensor (PRECISION.md).",
                   "float32 parity is expected to drift and is reported, not hidden."],
-    }, common.ROOT / "results")
+    }, common.OUT)
 
 
 def drift_figure(curves) -> str:

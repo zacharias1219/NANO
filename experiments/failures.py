@@ -210,7 +210,7 @@ def main():
         "figures": [f2["figure"], f3["figure"], f4["figure"], f5["figure"]],
         "runtime_s": time.perf_counter() - t0,
         "notes": ["F1 (float32 drift) is figure e1_float32_drift.png; F6 (failing E2 cells) is in E2."],
-    }, common.ROOT / "results")
+    }, common.OUT)
 
 
 if __name__ == "__main__":

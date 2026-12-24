@@ -12,10 +12,12 @@ import numpy as np
 
 
 def bootstrap_stat(stat: Callable, *arrays, n_boot: int = 10_000, ci: float = 0.95, seed: int = 0,
-                   strata=None) -> dict:
+                   strata=None, clusters=None) -> dict:
     """Percentile bootstrap of ``stat(*arrays)``, resampling rows of all arrays jointly.
 
     ``strata`` (optional labels) resamples within each stratum, keeping group sizes fixed.
+    ``clusters`` (optional labels) resamples whole clusters. Use it when rows that share a label are not
+    independent, e.g. seeds of one experimental cell; the interval then reflects the number of clusters.
     Resamples where ``stat`` is undefined (NaN, e.g. AUC with one class) are dropped
     and counted in ``n_invalid``.
     """
@@ -23,18 +25,26 @@ def bootstrap_stat(stat: Callable, *arrays, n_boot: int = 10_000, ci: float = 0.
     n = len(arrays[0])
     if any(len(a) != n for a in arrays):
         raise ValueError("all arrays must have the same length")
+    if strata is not None and clusters is not None:
+        raise ValueError("pass strata or clusters, not both")
     rng = np.random.default_rng(seed)
-    groups = [np.arange(n)] if strata is None else [np.flatnonzero(np.asarray(strata) == s) for s in np.unique(strata)]
+    labels = strata if strata is not None else clusters
+    groups = [np.arange(n)] if labels is None else [np.flatnonzero(np.asarray(labels) == s) for s in np.unique(labels)]
     point = float(stat(*arrays))
     reps = np.empty(n_boot)
     for b in range(n_boot):
-        idx = np.concatenate([rng.choice(g, size=len(g), replace=True) for g in groups])
+        if clusters is not None:
+            idx = np.concatenate([groups[k] for k in rng.integers(0, len(groups), len(groups))])
+        else:
+            idx = np.concatenate([rng.choice(g, size=len(g), replace=True) for g in groups])
         reps[b] = stat(*(a[idx] for a in arrays))
     valid = reps[np.isfinite(reps)]
     alpha = (1 - ci) / 2
     lo, hi = (np.quantile(valid, [alpha, 1 - alpha]) if valid.size else (np.nan, np.nan))
+    unit = " of whole clusters" if clusters is not None else ""
     return {"value": point, "ci": [float(lo), float(hi)], "n": int(n), "ci_level": ci,
-            "method": f"percentile bootstrap, {n_boot} resamples", "n_invalid": int(n_boot - valid.size)}
+            "method": f"percentile bootstrap, {n_boot} resamples{unit}",
+            "n_invalid": int(n_boot - valid.size), **({"n_clusters": len(groups)} if clusters is not None else {})}
 
 
 def bootstrap_ci(x, stat: Callable = np.mean, **kw) -> dict:

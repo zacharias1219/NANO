@@ -120,10 +120,10 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true", help="gate on the recorded report/results.json; evaluate nothing")
     if ap.parse_args().check:
-        sys.exit(check(json.loads((ROOT / "report" / "results.json").read_text())))
-    frags = {json.loads(p.read_text())["id"]: json.loads(p.read_text()) for p in (ROOT / "results").glob("*.json")}
+        sys.exit(check(json.loads((common.REPORT / "results.json").read_text())))
+    frags = {json.loads(p.read_text())["id"]: json.loads(p.read_text()) for p in common.OUT.glob("*.json")}
     acc = acceptance(frags)
-    evalkit.collect(ROOT / "results", ROOT / "report" / "results.json", acceptance=acc)
+    evalkit.collect(common.OUT, common.REPORT / "results.json", acceptance=acc)
     for k, c in acc.items():
         print(f"{k:4s} {'PASS' if c['pass'] else ('n/a ' if c['pass'] is None else 'FAIL')}  {c['criterion']}: {c['value']}")
 

@@ -135,7 +135,7 @@ def main():
                   "A contrast is 'separated' only if both the pair-level paired-bootstrap CI and the seed-clustered CI "
                   "(bootstrap over the 5 per-seed mean differences) exclude zero. With 5 seeds the exact sign-flip test "
                   "cannot go below p = 0.0625; it is reported for transparency."],
-    }, common.ROOT / "results")
+    }, common.OUT)
 
 
 def figure(table) -> str:

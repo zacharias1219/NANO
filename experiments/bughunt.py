@@ -180,7 +180,7 @@ def main():
         "tables": {"bugs": results, "reports": reports},
         "notes": ["B3-shared is informational and not counted in A7: see the comment on EXTRA in bughunt.py."],
         "runtime_s": time.perf_counter() - t0,
-    }, common.ROOT / "results")
+    }, common.OUT)
 
 
 if __name__ == "__main__":

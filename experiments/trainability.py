@@ -32,11 +32,11 @@ RAW = common.RAW / "e2"
 _DATA: dict = {}
 
 
-def data():
-    if not _DATA:
-        _DATA["train"] = load("mnist", "train", n=CONFIG["n_train"])
-        _DATA["test"] = load("mnist", "test", n=1000)
-    return _DATA["train"], _DATA["test"]
+def data(cfg: dict):
+    name = cfg.get("dataset", "mnist")
+    if name not in _DATA:
+        _DATA[name] = load(name, "train", n=cfg["n_train"]), load(name, "test", n=1000)
+    return _DATA[name]
 
 
 def full_loss(model, X, y, chunk: int = 1000) -> float:
@@ -55,22 +55,22 @@ def key(act, init, depth, seed, lr) -> str:
     return f"{act}_{init}_d{depth}_s{seed}_lr{lr:g}"
 
 
-def run_one(job: tuple, steps: int, cache: Path) -> dict:
+def run_one(job: tuple, steps: int, cache: Path, cfg: dict) -> dict:
     act, init, depth, seed, lr = job
     path = cache / f"{key(*job)}.json"
     if path.exists():
         return json.loads(path.read_text())
-    (X, y), (Xt, yt) = data()
+    (X, y), (Xt, yt) = data(cfg)
     t0 = time.perf_counter()
-    model = nn.mlp(784, CONFIG["width"], depth, 10, act=act, init=init, rng=np.random.default_rng(seed))
+    model = nn.mlp(784, cfg["width"], depth, 10, act=act, init=init, rng=np.random.default_rng(seed))
     probe = probes.ActivationProbe(model)
 
     # step-0 predictor: mean of r over 4 fixed batches; per-layer norms for the heatmaps and the machine
-    fixed = np.random.default_rng(CONFIG["predictor_batch_seed"]).permutation(len(y))
+    fixed = np.random.default_rng(cfg["predictor_batch_seed"]).permutation(len(y))
     rs, norms = [], []
     with np.errstate(all="ignore"):
-        for b in range(CONFIG["r_batches"]):
-            idx = fixed[b * CONFIG["batch"]:(b + 1) * CONFIG["batch"]]
+        for b in range(cfg["r_batches"]):
+            idx = fixed[b * cfg["batch"]:(b + 1) * cfg["batch"]]
             model.zero_grad()
             softmax_cross_entropy(model(Tensor(X[idx])), y=y[idx]).backward()
             norms.append(probes.grad_norms(model))
@@ -79,8 +79,8 @@ def run_one(job: tuple, steps: int, cache: Path) -> dict:
     step0 = probe.summary()
     model.zero_grad()
 
-    opt = optim.SGD(model.parameters(), lr=lr, momentum=CONFIG["momentum"])
-    order = common.batch_schedule(len(y), CONFIG["batch"], steps, seed)
+    opt = optim.SGD(model.parameters(), lr=lr, momentum=cfg["momentum"])
+    order = common.batch_schedule(len(y), cfg["batch"], steps, seed)
     curve, diverged, initial = [], False, full_loss(model, X, y)
     with np.errstate(all="ignore"):
         for t, idx in enumerate(order):
@@ -88,7 +88,7 @@ def run_one(job: tuple, steps: int, cache: Path) -> dict:
             if not np.isfinite(loss.item()):
                 diverged = True
                 break
-            if t % CONFIG["log_every"] == 0:
+            if t % cfg["log_every"] == 0:
                 curve.append([t, loss.item()])
             opt.zero_grad()
             loss.backward()
@@ -115,11 +115,11 @@ def _run(args):
     return run_one(*args)
 
 
-def sweep(jobs: list[tuple], steps: int, cache: Path) -> list[dict]:
+def sweep(jobs: list[tuple], steps: int, cache: Path, cfg: dict | None = None) -> list[dict]:
     jobs = sorted(jobs, key=lambda j: -j[2])  # deepest first for load balance
     t0, out = time.perf_counter(), []
     with ProcessPoolExecutor(max_workers=common.JOBS) as ex:
-        for i, rec in enumerate(ex.map(_run, [(j, steps, cache) for j in jobs], chunksize=1)):
+        for i, rec in enumerate(ex.map(_run, [(j, steps, cache, cfg or CONFIG) for j in jobs], chunksize=1)):
             out.append(rec)
             if (i + 1) % 20 == 0 or i + 1 == len(jobs):
                 print(f"  {i + 1}/{len(jobs)} runs, {time.perf_counter() - t0:.0f}s", flush=True)
@@ -131,7 +131,7 @@ def load_runs(cache: Path) -> list[dict]:
     runs = []
     for p in sorted(cache.glob("*.json")):
         r = json.loads(p.read_text())
-        r["final_loss"] = float(r["final_loss"]) if not isinstance(r["final_loss"], str) else float(r["final_loss"])
+        r["final_loss"] = float(r["final_loss"])  # diverged runs are stored as the string "inf"
         runs.append(r)
     return runs
 
@@ -361,7 +361,7 @@ def main():
         jobs = [(a, i, d, P["seed"], lr) for a in C["acts"] for i in C["inits"] for d in P["depths"] for lr in P["lr_grid"]]
         if not args.analyze:
             sweep(jobs, P["steps"], cache)
-        evalkit.write_fragment("E2_pilot", analyze(cache, pilot=True), common.ROOT / "results")
+        evalkit.write_fragment("E2_pilot", analyze(cache, pilot=True), common.OUT)
         return
     depths, seeds, steps = C["depths"], C["seeds"], C["steps"]
     if common.QUICK:
@@ -377,7 +377,7 @@ def main():
         out["notes"].append("QUICK mode: reduced grid, NOT the published study.")
     print(json.dumps({k: v for k, v in out["metrics"].items()}, indent=1, default=str)[:2000])
     print("verdict:", out["verdict"])
-    evalkit.write_fragment("E2", out, common.ROOT / "results")
+    evalkit.write_fragment("E2", out, common.OUT)
 
 
 if __name__ == "__main__":
