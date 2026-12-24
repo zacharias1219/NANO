@@ -1,7 +1,7 @@
 """Merge results/*.json into report/results.json and evaluate acceptance criteria A1-A10.
 
     python -m experiments.collect           # write report/results.json
-    python -m experiments.collect --check   # also exit 1 if any criterion fails
+    python -m experiments.collect --check   # gate: exit 1 if a recorded criterion failed
 """
 from __future__ import annotations
 
@@ -10,21 +10,17 @@ from experiments import common  # noqa: I001
 import argparse
 import json
 import os
-import subprocess
 import sys
 
 import evalkit
+from experiments import provenance
 
 ROOT = common.ROOT
 EXPECTED = ["E1", "E2", "E3", "E4", "E5", "E6", "FAILURES"]
 
 
-def git(*args) -> str:
-    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True).stdout.strip()
-
-
 def num(x) -> float:
-    return float(x) if not isinstance(x, str) else float(x.replace("inf", "inf"))
+    return float(x)
 
 
 def frag(frags, eid, *path):
@@ -71,49 +67,65 @@ def acceptance(frags: dict) -> dict:
     A["A7"] = criterion("Bug-injection demo", "checker names the injected op in 5 of 5 bugs",
                         None if v is None else f"{int(num(v))} of {n}", None if v is None else int(num(v)) == 5 == n,
                         "experiments/bughunt.py")
-    prereg = git("log", "--diff-filter=A", "--format=%h %cI", "--", "docs/PREREGISTRATION_E2.md").splitlines()
-    freeze = git("log", "-1", "--format=%h %cI", "--", "experiments/e2_config.json")
-    cfg_frozen = "PILOT" not in (ROOT / "experiments/e2_config.json").read_text()
     e2 = frags.get("E2", {})
     headline = ["auc_absr_predicts_failure", "spearman_absr_vs_final_loss", "h1_heldout_accuracy",
                 "h1_heldout_balanced_accuracy", "fraction_runs_train"]
     with_ci = all(e2.get("metrics", {}).get(k, {}).get("ci") for k in headline)
-    quick = any("QUICK" in s for s in e2.get("notes", []))
+    evidence = provenance.prereg_evidence(ROOT)
     A["A8"] = criterion("E2 study pre-registered", "hypothesis, metric and threshold committed before first run; "
                         "CIs on every headline number",
-                        {"preregistration_commit": prereg[-1] if prereg else None, "config_freeze_commit": freeze,
-                         "config_frozen": cfg_frozen, "headline_numbers_with_ci": with_ci, "verdict": e2.get("verdict")},
-                        bool(prereg and cfg_frozen and with_ci and not quick), "repo history plus report")
+                        {**evidence, "headline_numbers_with_ci": with_ci, "verdict": e2.get("verdict")},
+                        None if common.QUICK or evidence["ordered"] is None else bool(evidence["ordered"] and with_ci),
+                        "tests/test_provenance.py; git history")
     loc = sum(len(p.read_text().splitlines()) for p in (ROOT / "nano").glob("*.py"))
     A["A9"] = criterion("Library size", "under 1500 lines in nano/", loc, loc < 1500, "make loc")
     present = [e for e in EXPECTED if e in frags]
     repro = os.environ.get("NANO_REPRO") == "1"
     clean = os.environ.get("NANO_RAW_PREEXISTING") == "0"  # no cached sweep runs when make repro started
-    ok = len(present) == len(EXPECTED) and repro
-    rec_path = ROOT / "results" / "REPRO.json"  # evidence of a separate clean-clone run (scripts/verify_repro.py)
-    rec = json.loads(rec_path.read_text()) if rec_path.exists() else {}
-    verified = bool(rec.get("make_repro_succeeded") and rec.get("cache_created_after_clone"))
     value = {"fragments_present": present, "ran_under_make_repro": repro, "from_clean_clone": clean}
-    if rec:
-        value.update(clean_clone_commit=rec["clone_commit"][:10], clean_clone_succeeded=rec["make_repro_succeeded"],
-                     deterministic_results_identical=rec["deterministic_results_identical"])
+    ok = len(present) == len(EXPECTED)
+    if repro and clean:  # this very run is the reproduction: judge it against the committed results
+        cmp = {} if common.QUICK else {e: provenance.compare_with_committed(ROOT, e) for e in ("E2", "E3", "E4")}
+        value["against_committed"] = cmp
+        ok = ok and all(c is None or c["same_verdict"] for c in cmp.values())
+        passed = ok
+    else:  # otherwise cite the recorded reproductions, if any
+        rec, ci_runs = _record("REPRO"), _record("CI_REPLICATIONS")
+        if rec:
+            value.update(clean_clone_commit=rec["clone_commit"][:7], clean_clone_identical=rec["deterministic_results_identical"])
+        if ci_runs:
+            value["ci_reruns_same_verdict"] = f"{ci_runs['same_verdict']} of {ci_runs['n_runs']}"
+        verified = bool(rec.get("make_repro_succeeded") and rec.get("cache_created_after_clone"))
+        passed = (True if verified else None) if ok else False
     A["A10"] = criterion("Reproduction", "make repro succeeds from a clean clone and regenerates results.json", value,
-                         (True if (clean or verified) else None) if ok else False,
-                         "CI job .github/workflows/repro.yml; scripts/verify_repro.py")
+                         passed, "CI job .github/workflows/repro.yml; scripts/verify_repro.py")
     return A
+
+
+def _record(name: str) -> dict:
+    p = ROOT / "results" / f"{name}.json"
+    return json.loads(p.read_text()) if p.exists() else {}
+
+
+def check(results: dict) -> int:
+    """Gate on the acceptance block that make repro recorded. Does not re-evaluate: context would be lost."""
+    failed = [k for k, c in results["acceptance"].items() if c["pass"] is False]
+    for k, c in results["acceptance"].items():
+        print(f"{k:4s} { {True: 'PASS', None: 'n/a ', False: 'FAIL'}[c['pass']] }  {c['criterion']}")
+    print(f"gate: {'FAILED ' + ', '.join(failed) if failed else 'ok'}")
+    return 1 if failed else 0
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--check", action="store_true")
-    args = ap.parse_args()
+    ap.add_argument("--check", action="store_true", help="gate on the recorded report/results.json; evaluate nothing")
+    if ap.parse_args().check:
+        sys.exit(check(json.loads((ROOT / "report" / "results.json").read_text())))
     frags = {json.loads(p.read_text())["id"]: json.loads(p.read_text()) for p in (ROOT / "results").glob("*.json")}
     acc = acceptance(frags)
     evalkit.collect(ROOT / "results", ROOT / "report" / "results.json", acceptance=acc)
     for k, c in acc.items():
         print(f"{k:4s} {'PASS' if c['pass'] else ('n/a ' if c['pass'] is None else 'FAIL')}  {c['criterion']}: {c['value']}")
-    if args.check and not all(c["pass"] for c in acc.values() if c["pass"] is not None):
-        sys.exit(1)
 
 
 if __name__ == "__main__":

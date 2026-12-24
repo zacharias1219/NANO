@@ -1,0 +1,137 @@
+{
+ "id": "CI_REPLICATIONS",
+ "n_runs": 7,
+ "committed_verdict": "partially confirmed",
+ "same_verdict": 7,
+ "n_distinct_outcomes": 3,
+ "ranges": {
+  "auc_absr_predicts_failure": {
+   "min": 0.643064228367529,
+   "max": 0.6636302294197031,
+   "committed": 0.643064228367529
+  },
+  "spearman_absr_vs_final_loss": {
+   "min": 0.4822053648045773,
+   "max": 0.48639319850447565,
+   "committed": 0.4843617729857595
+  },
+  "fraction_runs_train": {
+   "min": 0.562962962962963,
+   "max": 0.5777777777777777,
+   "committed": 0.562962962962963
+  },
+  "h1_heldout_accuracy": {
+   "min": 0.7870370370370371,
+   "max": 0.8148148148148148,
+   "committed": 0.7870370370370371
+  },
+  "h1_heldout_balanced_accuracy": {
+   "min": 0.7653061224489797,
+   "max": 0.7826086956521738,
+   "committed": 0.7653061224489797
+  },
+  "exploratory_X1_auc_neg_log_first_grad": {
+   "min": 0.963314005352364,
+   "max": 0.988191632928475,
+   "committed": 0.963314005352364
+  },
+  "exploratory_X2_auc_forward_attenuation": {
+   "min": 0.7361730597680642,
+   "max": 0.7593342330184435,
+   "committed": 0.7361730597680642
+  }
+ },
+ "runs": [
+  {
+   "run_id": 42475972429,
+   "date": "2026-11-08",
+   "commit": "bfd16c9",
+   "verdict": "partially confirmed",
+   "auc_absr_predicts_failure": 0.6635177687809267,
+   "spearman_absr_vs_final_loss": 0.48639319850447565,
+   "fraction_runs_train": 0.5777777777777777,
+   "h1_heldout_accuracy": 0.8148148148148148,
+   "h1_heldout_balanced_accuracy": 0.7826086956521738,
+   "exploratory_X1_auc_neg_log_first_grad": 0.988191632928475,
+   "exploratory_X2_auc_forward_attenuation": 0.7593342330184435
+  },
+  {
+   "run_id": 43712796230,
+   "date": "2026-11-15",
+   "commit": "bfd16c9",
+   "verdict": "partially confirmed",
+   "auc_absr_predicts_failure": 0.6636302294197031,
+   "spearman_absr_vs_final_loss": 0.4822053648045773,
+   "fraction_runs_train": 0.5777777777777777,
+   "h1_heldout_accuracy": 0.8055555555555556,
+   "h1_heldout_balanced_accuracy": 0.7765957446808511,
+   "exploratory_X1_auc_neg_log_first_grad": 0.9880791722896987,
+   "exploratory_X2_auc_forward_attenuation": 0.7585470085470085
+  },
+  {
+   "run_id": 45024328649,
+   "date": "2026-11-22",
+   "commit": "bfd16c9",
+   "verdict": "partially confirmed",
+   "auc_absr_predicts_failure": 0.6636302294197031,
+   "spearman_absr_vs_final_loss": 0.4822053648045773,
+   "fraction_runs_train": 0.5777777777777777,
+   "h1_heldout_accuracy": 0.8055555555555556,
+   "h1_heldout_balanced_accuracy": 0.7765957446808511,
+   "exploratory_X1_auc_neg_log_first_grad": 0.9880791722896987,
+   "exploratory_X2_auc_forward_attenuation": 0.7585470085470085
+  },
+  {
+   "run_id": 46269059825,
+   "date": "2026-11-29",
+   "commit": "bfd16c9",
+   "verdict": "partially confirmed",
+   "auc_absr_predicts_failure": 0.6636302294197031,
+   "spearman_absr_vs_final_loss": 0.4822053648045773,
+   "fraction_runs_train": 0.5777777777777777,
+   "h1_heldout_accuracy": 0.8055555555555556,
+   "h1_heldout_balanced_accuracy": 0.7765957446808511,
+   "exploratory_X1_auc_neg_log_first_grad": 0.9880791722896987,
+   "exploratory_X2_auc_forward_attenuation": 0.7585470085470085
+  },
+  {
+   "run_id": 47657723381,
+   "date": "2026-12-06",
+   "commit": "bfd16c9",
+   "verdict": "partially confirmed",
+   "auc_absr_predicts_failure": 0.6635177687809267,
+   "spearman_absr_vs_final_loss": 0.48639319850447565,
+   "fraction_runs_train": 0.5777777777777777,
+   "h1_heldout_accuracy": 0.8148148148148148,
+   "h1_heldout_balanced_accuracy": 0.7826086956521738,
+   "exploratory_X1_auc_neg_log_first_grad": 0.988191632928475,
+   "exploratory_X2_auc_forward_attenuation": 0.7593342330184435
+  },
+  {
+   "run_id": 49153463813,
+   "date": "2026-12-13",
+   "commit": "bfd16c9",
+   "verdict": "partially confirmed",
+   "auc_absr_predicts_failure": 0.643064228367529,
+   "spearman_absr_vs_final_loss": 0.4843617729857595,
+   "fraction_runs_train": 0.562962962962963,
+   "h1_heldout_accuracy": 0.7870370370370371,
+   "h1_heldout_balanced_accuracy": 0.7653061224489797,
+   "exploratory_X1_auc_neg_log_first_grad": 0.963314005352364,
+   "exploratory_X2_auc_forward_attenuation": 0.7361730597680642
+  },
+  {
+   "run_id": 50612939824,
+   "date": "2026-12-20",
+   "commit": "bfd16c9",
+   "verdict": "partially confirmed",
+   "auc_absr_predicts_failure": 0.6636302294197031,
+   "spearman_absr_vs_final_loss": 0.4822053648045773,
+   "fraction_runs_train": 0.5777777777777777,
+   "h1_heldout_accuracy": 0.8055555555555556,
+   "h1_heldout_balanced_accuracy": 0.7765957446808511,
+   "exploratory_X1_auc_neg_log_first_grad": 0.9880791722896987,
+   "exploratory_X2_auc_forward_attenuation": 0.7585470085470085
+  }
+ ]
+}
