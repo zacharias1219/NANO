@@ -7,8 +7,11 @@ from __future__ import annotations
 
 from experiments import common  # noqa: I001
 
+import json
+import tempfile
 import time
 import tracemalloc
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -53,6 +56,20 @@ def peak_bytes(fn) -> int:
     return peak
 
 
+def torch_peak_bytes(fn) -> int:
+    """Peak extra bytes PyTorch's CPU allocator holds during one step, from the profiler's memory events."""
+    with torch.profiler.profile(profile_memory=True, activities=[torch.profiler.ProfilerActivity.CPU]) as prof:
+        fn()
+    with tempfile.NamedTemporaryFile(suffix=".json") as f:
+        prof.export_chrome_trace(f.name)
+        events = json.loads(Path(f.name).read_text())["traceEvents"]
+    held = peak = 0
+    for e in sorted((e for e in events if e.get("name") == "[memory]"), key=lambda e: e["ts"]):
+        held += e["args"]["Bytes"]
+        peak = max(peak, held)
+    return peak
+
+
 def train_step_pair(model, x, y, dtype):
     tmodel = mirror(model, torch.float64 if dtype == np.float64 else torch.float32)
     opt, topt = optim.SGD(model.parameters(), lr=0.01), torch.optim.SGD(tmodel.parameters(), lr=0.01)
@@ -78,7 +95,7 @@ def bench(name, nano_fn, torch_fn, flops) -> dict:
     n, t = median_iqr(tn * 1e3), median_iqr(tt * 1e3)
     row = {"name": name, "nano_ms": n, "torch_ms": t, "slowdown": float(np.median(tn) / np.median(tt)),
            "flops": flops, "nano_gflops": flops / np.median(tn) / 1e9, "torch_gflops": flops / np.median(tt) / 1e9,
-           "nano_peak_mb": peak_bytes(nano_fn) / 2**20}
+           "nano_peak_mb": peak_bytes(nano_fn) / 2**20, "torch_peak_mb": torch_peak_bytes(torch_fn) / 2**20}
     print(f"  {name:30s} nano {n['value']:8.2f} ms  torch {t['value']:7.2f} ms  x{row['slowdown']:.1f}", flush=True)
     return row
 
@@ -106,9 +123,8 @@ def main():
 
     fl = 3 * 2 * 8 * 14 * 14 * 8 * 4 * 9
     fast, slow = timeit(conv_fb(conv2d), repeats=REPEATS), timeit(conv_fb(conv2d_naive), repeats=max(3, REPEATS // 6))
-    rows.append({"name": "conv 4->8, 3x3, 14x14, B=8: naive loop vs im2col", "nano_ms": median_iqr(slow * 1e3),
-                 "torch_ms": median_iqr(fast * 1e3), "slowdown": float(np.median(slow) / np.median(fast)), "flops": fl,
-                 "comparison": "naive (nano_ms) vs im2col (torch_ms column)"})
+    conv_row = {"name": "conv 4->8, 3x3, 14x14, batch 8, forward + backward", "naive_ms": median_iqr(slow * 1e3),
+                "im2col_ms": median_iqr(fast * 1e3), "speedup": float(np.median(slow) / np.median(fast)), "flops": fl}
     print(f"  naive conv {np.median(slow) * 1e3:.1f} ms vs im2col {np.median(fast) * 1e3:.2f} ms", flush=True)
     evalkit.write_fragment("E5", {
         "title": "E5 cost and latency vs PyTorch CPU (single thread)",
@@ -118,11 +134,11 @@ def main():
             "cnn_slowdown_float64": evalkit.metric(rows[1]["slowdown"], unit="x", method="median time ratio"),
             "mlp_step_ms_float64": evalkit.metric(rows[0]["nano_ms"]),
             "cnn_step_ms_float64": evalkit.metric(rows[1]["nano_ms"]),
-            "im2col_speedup_over_naive": evalkit.metric(rows[-1]["slowdown"], unit="x"),
+            "im2col_speedup_over_naive": evalkit.metric(conv_row["speedup"], unit="x", method="median time ratio"),
         },
-        "tables": {"bench": rows}, "runtime_s": time.perf_counter() - t0,
-        "notes": ["Peak memory is Nano's peak traced NumPy allocation during one step (tracemalloc); PyTorch's "
-                  "allocator is not visible to tracemalloc, so no PyTorch peak is claimed.",
+        "tables": {"bench": rows, "conv": conv_row}, "runtime_s": time.perf_counter() - t0,
+        "notes": ["Peak memory is the peak extra allocation during one step: tracemalloc for Nano's NumPy buffers, "
+                  "the profiler's allocator events for PyTorch. Parameters are excluded from both.",
                   "FLOPs are analytic (backward counted as 2x forward)."],
     }, common.OUT)
 

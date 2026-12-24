@@ -21,7 +21,7 @@ from nano import Tensor, nn, no_grad, optim, sched, softmax_cross_entropy
 
 CONFIG = {
     "model": "784-128-128-10 ReLU MLP", "n_train": 10_000, "n_test": 2_000, "batch": 128,
-    "steps": 1000, "seeds": [0, 1, 2, 3, 4], "target_loss": 0.3, "ema": 0.9, "warmup_steps": 50,
+    "steps": 1000, "seeds": common.SEEDS["seeds"], "target_loss": 0.3, "ema": 0.9, "warmup_steps": 50,
     "optimizers": {
         "sgd": {"cls": "SGD", "lr": 0.1},
         "momentum": {"cls": "SGD", "lr": 0.01, "momentum": 0.9},
@@ -91,7 +91,8 @@ def main():
         acc = [r["test_acc"] for r in rs]
         stt = [r["steps_to_target"] or budget for r in rs]
         table.append({"optimizer": o, "init": i, "schedule": s, "test_acc": evalkit.bootstrap_ci(acc, n_boot=5000),
-                      "steps_to_target": evalkit.stats.median_iqr(stt), "n_censored": sum(r["steps_to_target"] is None
+                      "steps_to_target": {**evalkit.bootstrap_ci(stt, np.median, n_boot=5000),
+                                          "iqr": evalkit.stats.median_iqr(stt)["iqr"]}, "n_censored": sum(r["steps_to_target"] is None
                                                                                           for r in rs)})
     # paired factor contrasts: level vs reference, pairing on seed and all other factors
     contrasts = []
@@ -100,7 +101,7 @@ def main():
         for lev in levels:
             if lev == ref:
                 continue
-            a, b, seeds_of = [], [], []
+            a, b, sa, sb, seeds_of = [], [], [], [], []
             for r in recs:
                 if r[factor] != lev:
                     continue
@@ -108,17 +109,22 @@ def main():
                             and all(q[f] == r[f] for f in ("optimizer", "init", "schedule") if f != factor))
                 a.append(r["test_acc"])
                 b.append(twin["test_acc"])
+                sa.append(r["steps_to_target"] or budget)
+                sb.append(twin["steps_to_target"] or budget)
                 seeds_of.append(r["seed"])
             d = evalkit.paired_bootstrap_diff(a, b, n_boot=5000)
             # pairs that share a seed are not independent: also bootstrap the per-seed mean difference (n = 5)
-            diff, sid = np.array(a) - np.array(b), np.array(seeds_of)
-            per_seed = [float(diff[sid == s].mean()) for s in sorted(set(seeds_of))]
+            sid = np.array(seeds_of)
+            by_seed = lambda x, y: [float((np.array(x) - np.array(y))[sid == s].mean()) for s in sorted(set(seeds_of))]
+            per_seed = by_seed(a, b)
             dc = evalkit.bootstrap_ci(per_seed, n_boot=5000)
+            steps = evalkit.bootstrap_ci(by_seed(sa, sb), n_boot=5000)
             sep = lambda m: bool(m["ci"][0] > 0 or m["ci"][1] < 0)  # noqa: E731
             contrasts.append({"factor": factor, "level": lev, "reference": ref, "acc_diff": d,
                               "acc_diff_seed_cluster": dc, "per_seed_diff": per_seed,
                               "p_sign_flip_seed_level": evalkit.paired_permutation_test(per_seed, [0.0] * len(per_seed)),
-                              "separated": sep(d) and sep(dc)})
+                              "separated": sep(d) and sep(dc),
+                              "steps_diff_seed_cluster": steps, "steps_separated": sep(steps)})
     best = max(table, key=lambda r: r["test_acc"]["value"])
     figs = [figure(table)]
     evalkit.write_fragment("E3", {

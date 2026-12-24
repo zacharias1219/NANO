@@ -23,47 +23,52 @@ from nano.gradcheck import H_DEFAULT, gradcheck
 
 # ------------------------------------------------------------------------- F2 softmax overflow
 def softmax_overflow() -> dict:
+    """Scale the logits up and record what breaks first in softmax -> log -> NLL without a max shift.
+
+    Three things fail, in this order: the squared denominator in the VJP of p = e / sum(e) overflows (NaN
+    gradient); the true class's probability underflows to 0 (loss = -log 0); e^z itself overflows.
+    """
     rng = np.random.default_rng(0)
     z0, y = rng.standard_normal((8, 10)), rng.integers(0, 10, 8)
-    scales = np.logspace(0, 4, 41)
+    scales = np.logspace(0, 4, 401)
+    size = scales * np.abs(z0).max()
+    first = lambda ok: float(size[np.argmin(ok)]) if not np.all(ok) else None
     out = {}
     for dname, dt in (("float64", np.float64), ("float32", np.float32)):
-        fused, composed = [], []
+        rows = []
         with np.errstate(all="ignore"):
             for s in scales:
                 z = (s * z0).astype(dt)
-                a = Tensor(z, requires_grad=True)
-                lf = softmax_cross_entropy(a, y=y)
+                a, b = Tensor(z, requires_grad=True), Tensor(z, requires_grad=True)
+                lf, lc = softmax_cross_entropy(a, y=y), cross_entropy_composed(b, y)
                 lf.backward()
-                fused.append(lf.item() if np.all(np.isfinite(a.grad)) else np.nan)
-                b = Tensor(z, requires_grad=True)
-                lc = cross_entropy_composed(b, y)
                 lc.backward()
-                composed.append(lc.item() if np.isfinite(lc.item()) and np.all(np.isfinite(b.grad)) else np.nan)
-        bad = [float(s * np.abs(z0).max()) for s, c in zip(scales, composed) if not np.isfinite(c)]
-        out[dname] = {"scale": scales.tolist(), "fused": fused, "composed": composed,
-                      "composed_breaks_at_max_logit": min(bad) if bad else None,
-                      "fused_all_finite": bool(np.all(np.isfinite(fused)))}
+                rows.append((lf.item(), np.isfinite(a.grad).all(), lc.item(), np.isfinite(b.grad).all(),
+                             np.isfinite(np.exp(z)).all()))
+        fused, fused_ok, composed, grad_ok, exp_ok = map(np.array, zip(*rows))
+        out[dname] = {"max_logit": size.tolist(), "fused": fused, "composed": composed,
+                      "gradient_breaks_at": first(grad_ok), "loss_breaks_at": first(np.isfinite(composed)),
+                      "exp_overflows_at": first(exp_ok), "fused_all_finite": bool(fused_ok.all() and np.isfinite(fused).all())}
     plt = common.plt()
-    fig, ax = plt.subplots(figsize=(7, 4))
-    for dname in out:
-        ax.loglog(scales * np.abs(z0).max(), out[dname]["fused"], color=common.PALETTE[dname], lw=2,
-                  label=f"fused, max-shifted ({dname})")
-        ax.loglog(scales * np.abs(z0).max(), out[dname]["composed"], color=common.PALETTE[dname], ls="--",
-                  marker="x", ms=4, label=f"softmax -> log -> NLL ({dname})")
-    for x, lab in ((np.log(np.finfo(np.float32).max), "e^z overflows float32 (z ~ 88.7)"),
-                   (np.log(np.finfo(np.float64).max), "float64 (z ~ 709.8)")):
-        ax.axvline(x, color="k", ls=":", lw=0.8)
-        ax.text(x * 1.05, 3, lab, rotation=90, fontsize=7, va="bottom")
-    ax.set_xlabel("largest |logit| in the batch")
-    ax.set_ylabel("cross-entropy loss (missing = inf/nan)")
-    ax.set_title("F2: the composed softmax overflows; the fused one never does")
-    ax.legend(fontsize=7)
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4), sharey=True)
+    for ax, dname in zip(axes, ("float32", "float64")):
+        d, col = out[dname], common.PALETTE[dname]
+        ax.loglog(size, d["fused"], color=col, lw=5, alpha=0.3, label="fused, max-shifted")
+        ax.loglog(size, np.where(np.isfinite(d["composed"]), d["composed"], np.nan), color=col, lw=1.8,
+                  label="softmax -> log -> NLL")
+        for k, (key, lab) in enumerate((("gradient_breaks_at", "gradient is NaN"), ("loss_breaks_at", "loss is inf"),
+                                        ("exp_overflows_at", "e^z overflows"))):
+            ax.axvline(d[key], color="k", ls=(":", "--", "-")[k], lw=1, label=f"{lab} from |z| = {d[key]:.0f}")
+        ax.set_xlabel("largest |logit| in the batch")
+        ax.set_title(dname)
+        ax.legend(fontsize=8, loc="upper left")
+    axes[0].set_ylabel("cross-entropy loss")
+    fig.suptitle("F2: without the max shift, the gradient dies well before e^z overflows", y=1.02)
     return {**out, "figure": common.save(fig, "f2_softmax_overflow.png")}
 
 
 # --------------------------------------------------------------------------- F3 dead ReLUs
-def dead_relus(seeds=(0, 1, 2)) -> dict:
+def dead_relus(seeds=tuple(common.SEEDS["seeds"][:3])) -> dict:
     X, y = load("mnist", "train", n=5000)
     lrs = [0.01, 0.1, 0.3, 0.4, 0.5]
     steps = 100 if common.QUICK else 400
@@ -178,7 +183,7 @@ def fd_blind_spots() -> dict:
     ax.loglog(dists, np.maximum(relu_err, 1e-17), marker=".", label="ReLU at distance d from the kink")
     ax.loglog(dists, np.maximum(pool_err, 1e-17), marker=".", label="max-pool with two values d apart")
     ax.axvline(H_DEFAULT, color="k", ls="--", lw=0.8)
-    ax.text(H_DEFAULT * 1.3, 1e-12, "h = 1e-6", fontsize=8)
+    ax.text(H_DEFAULT * 1.3, 1e-12, f"h = {H_DEFAULT:.0e}", fontsize=8)
     ax.set_xlabel("distance d to the kink / tie")
     ax.set_ylabel("gradcheck relative error")
     ax.set_title("F5: finite differences fail within h of a kink or tie")
@@ -190,15 +195,15 @@ def fd_blind_spots() -> dict:
 def main():
     t0 = time.perf_counter()
     f2 = softmax_overflow()
-    print("F2", {k: v["composed_breaks_at_max_logit"] for k, v in f2.items() if k != "figure"})
+    print("F2", {k: (v["gradient_breaks_at"], v["loss_breaks_at"], v["exp_overflows_at"]) for k, v in f2.items() if k != "figure"})
     f4 = sgd_divergence()
     print("F4 bound", f4["lr_bound"], "empirical", f4["lr_empirical_edge"], "gap", f4["relative_gap"])
     f5 = fd_blind_spots()
     f3 = dead_relus()
     print("F3", {k: v["dead_final"]["value"] for k, v in f3["results"].items()})
     metrics = {
-        "f2_composed_breaks_float32": evalkit.metric(f2["float32"]["composed_breaks_at_max_logit"], unit="max |logit|"),
-        "f2_composed_breaks_float64": evalkit.metric(f2["float64"]["composed_breaks_at_max_logit"], unit="max |logit|"),
+        **{f"f2_{what}_{d}": evalkit.metric(f2[d][what], unit="max |logit|") for d in ("float32", "float64")
+           for what in ("gradient_breaks_at", "loss_breaks_at", "exp_overflows_at")},
         "f4_bound_relative_gap": evalkit.metric(f4["relative_gap"], method="bisection, 40 halvings, 2000 steps"),
     }
     for lr, r in f3["results"].items():

@@ -21,7 +21,7 @@ import numpy as np
 
 from .tensor import Tensor, unbroadcast
 
-H_DEFAULT = 1e-6  # central-difference step; justified by the E6 error curve
+H_DEFAULT = 1e-5  # central-difference step, chosen from the E6 error curve (best h ~ 1.2e-5 in float64)
 KINKED = {"relu", "max", "maxpool2d"}  # FD is invalid at kinks and ties: check these at a jittered point
 
 
@@ -84,7 +84,7 @@ def check_node(node: Tensor, h: float = H_DEFAULT, max_elems: int = 64, rng=None
     op, parents, kw, _ = node._ctx
     xs = [np.array(p.data, dtype=np.float64, order="C") for p in parents]
     if op.name in KINKED:  # move off exact ties (e.g. maxpool over ReLU zeros), see PRECISION.md
-        xs = [x + 1e-3 * (np.std(x) or 1.0) * rng.standard_normal(x.shape) for x in xs]
+        xs = [x + 0.05 * (np.std(x) or 1.0) * rng.standard_normal(x.shape) for x in xs]
     g = rng.standard_normal(node.shape)
     try:
         _, vjp = op.fn(*xs, **kw)

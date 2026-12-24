@@ -1,7 +1,7 @@
 """A7: the layerwise checker names the injected op for each of the five silent bugs."""
 import pytest
 
-from experiments.bughunt import BUGS, EXTRA, run_case
+from experiments.bughunt import BUGS, run_case
 
 pytestmark = pytest.mark.slow  # needs MNIST (make data); runs in the nightly suite
 
@@ -11,7 +11,7 @@ def test_control_is_clean():
     assert first_bad is None
 
 
-@pytest.mark.parametrize("bug", BUGS + EXTRA, ids=[b[0] for b in BUGS + EXTRA])
+@pytest.mark.parametrize("bug", BUGS, ids=[b[0] for b in BUGS])
 def test_checker_names_injected_op(bug):
     _, desc, expected, injector = bug
     symptom, _, first_bad = run_case(injector)

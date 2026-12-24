@@ -1,0 +1,180 @@
+{
+ "id": "E2_ROBUSTNESS",
+ "generated_at": "2026-12-24T13:35:40+00:00",
+ "environment": {
+  "python": "3.13.18",
+  "numpy": "2.5.3",
+  "blas": "scipy-openblas 0.3.34.106.0",
+  "torch": "2.16.0",
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "cores": 4,
+  "ram_gb": 15.7,
+  "os": "Linux 6.18.44-fc-v5705",
+  "machine": "x86_64",
+  "threads": {
+   "OMP_NUM_THREADS": "1",
+   "OPENBLAS_NUM_THREADS": "1",
+   "MKL_NUM_THREADS": "1"
+  },
+  "argv": "/home/user/NANO/experiments/e2_robustness.py"
+ },
+ "git": {
+  "commit": "c97f2b8895d69e6e2f5e2747d6eef993786c77cf",
+  "dirty": true
+ },
+ "title": "E2 robustness (post hoc): cell-clustered intervals, a depth baseline, other thresholds",
+ "config": {
+  "train_threshold_loss": 1.151292546497023,
+  "registered_verdict": "partially confirmed"
+ },
+ "metrics": {
+  "auc_abs_r_clustered": {
+   "value": 0.643064228367529,
+   "ci": [
+    0.4670421891443302,
+    0.8078086353398853
+   ],
+   "n": 270,
+   "ci_level": 0.95,
+   "method": "percentile bootstrap, 10000 resamples of whole clusters",
+   "n_invalid": 0,
+   "n_clusters": 54
+  },
+  "auc_depth_clustered": {
+   "value": 0.7910347903657449,
+   "ci": [
+    0.6712473064711514,
+    0.8927248987110616
+   ],
+   "n": 270,
+   "ci_level": 0.95,
+   "method": "percentile bootstrap, 10000 resamples of whole clusters",
+   "n_invalid": 0,
+   "n_clusters": 54
+  },
+  "auc_x1_clustered": {
+   "value": 0.9672167707404103,
+   "ci": [
+    0.9133232900616458,
+    0.9993371995899062
+   ],
+   "n": 270,
+   "ci_level": 0.95,
+   "method": "percentile bootstrap, 10000 resamples of whole clusters",
+   "n_invalid": 0,
+   "n_clusters": 54
+  },
+  "auc_abs_r_minus_depth": {
+   "value": -0.1479705619982159,
+   "ci": [
+    -0.35258172297371704,
+    0.0531806808103018
+   ],
+   "n": 270,
+   "ci_level": 0.95,
+   "method": "percentile bootstrap, 10000 resamples of whole clusters",
+   "n_invalid": 0,
+   "n_clusters": 54
+  },
+  "auc_x1_minus_depth": {
+   "value": 0.17618198037466548,
+   "ci": [
+    0.06969223357445604,
+    0.296687882846786
+   ],
+   "n": 270,
+   "ci_level": 0.95,
+   "method": "percentile bootstrap, 10000 resamples of whole clusters",
+   "n_invalid": 0,
+   "n_clusters": 54
+  },
+  "spearman_abs_r_clustered": {
+   "value": 0.4843617729857595,
+   "ci": [
+    0.2088501984856681,
+    0.6816704882141502
+   ],
+   "n": 270,
+   "ci_level": 0.95,
+   "method": "percentile bootstrap, 10000 resamples of whole clusters",
+   "n_invalid": 0,
+   "n_clusters": 54
+  },
+  "registered_auc_ci_width": {
+   "value": 0.1575809819375259,
+   "ci": null,
+   "n": null,
+   "unit": null,
+   "method": null
+  }
+ },
+ "beats_chance_when_clustered": false,
+ "tables": {
+  "by_activation": [
+   {
+    "act": "sigmoid",
+    "n": 90,
+    "abs_r": 1.0,
+    "depth": 0.9846153846153847,
+    "x1": 1.0
+   },
+   {
+    "act": "tanh",
+    "n": 90,
+    "abs_r": 0.14216701173222912,
+    "depth": 0.7329192546583851,
+    "x1": 0.9537612146307799
+   },
+   {
+    "act": "relu",
+    "n": 90,
+    "abs_r": 0.38308189655172414,
+    "depth": 0.8313577586206896,
+    "x1": 0.9337284482758621
+   }
+  ],
+  "threshold_sensitivity": [
+   {
+    "fraction_of_chance": 0.1,
+    "runs_that_train": 142,
+    "abs_r": 0.6367737676056338,
+    "depth": 0.8094740316901409,
+    "x1": 0.9533450704225352
+   },
+   {
+    "fraction_of_chance": 0.25,
+    "runs_that_train": 144,
+    "abs_r": 0.6307319223985891,
+    "depth": 0.7976190476190477,
+    "x1": 0.96875
+   },
+   {
+    "fraction_of_chance": 0.5,
+    "runs_that_train": 152,
+    "abs_r": 0.643064228367529,
+    "depth": 0.7910347903657449,
+    "x1": 0.9672167707404103
+   },
+   {
+    "fraction_of_chance": 0.75,
+    "runs_that_train": 159,
+    "abs_r": 0.6774888095642813,
+    "depth": 0.7740948495665477,
+    "x1": 0.9868547793076095
+   },
+   {
+    "fraction_of_chance": 0.9,
+    "runs_that_train": 159,
+    "abs_r": 0.6774888095642813,
+    "depth": 0.7740948495665477,
+    "x1": 0.9868547793076095
+   }
+  ],
+  "cells_with_mixed_outcome": 4,
+  "n_cells": 54
+ },
+ "notes": [
+  "Post hoc: run after E2 was published. The registered verdict is unchanged.",
+  "x1 uses the cell's geometric-mean first-layer norm, so it can differ slightly from E2's run-level X1."
+ ]
+}

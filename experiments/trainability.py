@@ -322,6 +322,7 @@ def make_figures(table, seeds, auc, tau) -> list[str]:
     fig.suptitle("E2 per-layer gradient norms at initialisation (geometric mean over seeds)")
     fig.tight_layout()
     figs.append(common.save(fig, "e2_grad_norms.png"))
+    figs.append(heatmap_figure(table))
 
     absr = np.array([abs(s["r"]) for s in seeds])
     fail = np.array([not s["trains"] for s in seeds])
@@ -347,6 +348,29 @@ def make_figures(table, seeds, auc, tau) -> list[str]:
     fig.tight_layout()
     figs.append(common.save(fig, "e2_predictor.png"))
     return figs
+
+
+def heatmap_figure(table) -> str:
+    """Gradient-norm heatmaps (PRD, E2 output): depth by layer position, one panel per (activation, init)."""
+    plt = common.plt()
+    C, pos = CONFIG, np.linspace(0, 1, 65)
+    fig, axes = plt.subplots(3, 3, figsize=(11, 6.6), sharex=True, sharey=True)
+    for i, act in enumerate(C["acts"]):
+        for j, init in enumerate(C["inits"]):
+            grid = []
+            for d in C["depths"]:
+                row = next(r for r in table if r["act"] == act and r["init"] == init and r["depth"] == d)
+                g = np.log10(np.maximum(row["grad_norms_mean"], 1e-300))
+                grid.append(g[np.round(pos * (len(g) - 1)).astype(int)])
+            ax = axes[i, j]
+            im = ax.imshow(grid, aspect="auto", cmap="magma", vmin=-12, vmax=1, extent=(0, 1, len(grid) - 0.5, -0.5))
+            ax.set_yticks(range(len(C["depths"])), C["depths"])
+            ax.set_title(f"{act} / {init}", fontsize=10)
+            ax.grid(False)
+    fig.supylabel("hidden layers")
+    fig.supxlabel("layer position (input = 0, output = 1)")
+    fig.colorbar(im, ax=axes, label="log10 ||dL/dW|| at step 0 (black: 1e-12 or less)", extend="min")
+    return common.save(fig, "e2_grad_heatmap.png")
 
 
 def main():

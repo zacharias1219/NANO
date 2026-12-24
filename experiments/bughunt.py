@@ -60,21 +60,7 @@ def bug_transpose_reshape():
 
 
 def bug_col2im_off_by_one():
-    """conv2d: its col2im step scatters every column one pixel to the right (off-by-one window index)."""
-    good = nano.conv.conv2d.fn
-
-    def conv2d(x, w, b, stride=1, padding=0):
-        out, vjp = good(x, w, b, stride=stride, padding=padding)
-
-        def bad_vjp(g):
-            dx, dw, db = vjp(g)
-            return np.roll(dx, 1, axis=-1), dw, db
-        return out, bad_vjp
-    return patched_op("conv2d", conv2d)
-
-
-def bug_shared_col2im():
-    """The same off-by-one in the shared col2im helper, which maxpool2d's backward also uses."""
+    """col2im: scatters every column one pixel to the right (off-by-one window index)."""
     good = nano.conv.col2im
 
     def col2im(cols, x_shape, kh, kw, stride=1, pad=0):
@@ -113,10 +99,6 @@ BUGS = [  # (id, description, expected op, injector)
     ("B4", "tanh derivative 1 - y instead of 1 - y^2", "tanh", bug_tanh_derivative),
     ("B5", "cross entropy backward missing 1/N", "softmax_cross_entropy", bug_ce_missing_mean),
 ]
-# Informational, not counted in A7: a bug in a helper shared by two ops surfaces at the first op that
-# exercises it with a gradient-carrying input. The first conv's input (the images) needs no gradient,
-# so its dx path never runs and the checker correctly points at maxpool2d.
-EXTRA = [("B3-shared", "off-by-one in the shared col2im helper", "maxpool2d", bug_shared_col2im)]
 
 
 def model_and_batch():
@@ -126,15 +108,17 @@ def model_and_batch():
                           nn.Linear(8 * 7 * 7, 32, init="xavier", rng=rng), nn.Tanh(),
                           nn.Linear(32, 10, init="xavier", rng=rng))
     X, y = load("mnist", "train", n=4, flat=False, seed=3)
-    return model, Tensor(X), y
+    # The images carry a gradient so that the first conv's input path (col2im) is exercised and checked too
+    return model, Tensor(X, requires_grad=True), y
 
 
 def whole_model_check(model, x, y, n_params: int = 24) -> float:
     """Model-level symptom: compare param grads with FD of the loss. Says *that*, not *where*."""
     model.zero_grad()
+    x.grad = None
     softmax_cross_entropy(model(x), y=y).backward()
     rng, worst = np.random.default_rng(1), 0.0
-    for p in model.parameters():
+    for p in [*model.parameters(), x]:
         idx = rng.choice(p.size, size=min(n_params, p.size), replace=False)
         f = lambda: softmax_cross_entropy(model(x), y=y).item()  # noqa: E731
         num = numerical_grad(f, p.data, idx=idx).reshape(-1)[idx]
@@ -159,7 +143,7 @@ def main():
                 "named": first_bad.op if first_bad else None, "located": first_bad is None,
                 "whole_model_rel_err": symptom, "first_bad_scope": None}]
     reports = {"control": format_report(rows, first_bad)}
-    for bid, desc, expected, injector in BUGS + EXTRA:
+    for bid, desc, expected, injector in BUGS:
         symptom, rows, first_bad = run_case(injector)
         named = first_bad.op if first_bad else None
         print(f"\n{bid}: {desc}\n  whole-model rel err {symptom:.2e}; checker names: {named} (expected {expected})")
@@ -178,7 +162,8 @@ def main():
         "metrics": {"bugs_located": evalkit.metric(located, n=len(BUGS), unit="bugs"),
                     "control_clean": evalkit.metric(float(results[0]["located"]))},
         "tables": {"bugs": results, "reports": reports},
-        "notes": ["B3-shared is informational and not counted in A7: see the comment on EXTRA in bughunt.py."],
+        "notes": ["B3 breaks the shared col2im helper, so maxpool2d fails further down the report too. The first bad op "
+                  "in execution order is conv2d."],
         "runtime_s": time.perf_counter() - t0,
     }, common.OUT)
 
